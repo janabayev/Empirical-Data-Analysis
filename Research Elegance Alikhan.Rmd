@@ -1,0 +1,690 @@
+---
+title: "Research Elegance Daria"
+output: html_document
+date: "2025-11-19"
+---
+
+```{r}
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+library(estimatr)
+library(stargazer)
+
+
+```
+
+```{r}
+data <- read.csv("/Users/alikhanjanabayev/Downloads/Group+3_November+17,+2025_18.17.csv")
+
+
+#Cleaning data
+data = data %>% filter(Finished == "True")
+data <- data %>% select(-StartDate, -EndDate, -Status, -IPAddress, -Progress, -Duration..in.seconds., -RecordedDate, -RecipientLastName, -RecipientFirstName, -RecipientEmail, -ExternalReference, -LocationLatitude, -LocationLongitude, -DistributionChannel, -UserLanguage)
+
+data <- data %>% filter(Q1.1 != "check")
+data <- data %>% filter(Q1.1 != "thisishooman")
+data <- data %>% filter(ResponseId != "R_8IDYVt5HMyCekj1")
+data <- data %>% filter(ResponseId != "R_8fj4lq3g7t4fnqE")
+
+
+
+```
+
+```{r}
+#WU
+# 1 = elegant, 0 = relaxed
+# 1 = biased, 0 = unbiased
+data$WU_Q1 <- ifelse(data$WU_Q1 == "Outfit 1", "1", "0" ) 
+
+data$WU_Q2 <- ifelse(data$WU_Q2 == "Outfit 1", "1", "0") 
+
+data$WU_Q3 <- ifelse(data$WU_Q3 == "Outfit 1", "1", "0") 
+
+data$WU_Q4 <- ifelse(data$WU_Q4 == "Outfit 2", "1", "0") 
+
+data$WU_Q5 <- ifelse(data$WU_Q5 == "Outfit 1", "1", "0") 
+
+data$WU_Q6 <- ifelse(data$WU_Q6 == "Outfit 1", "1", "0") 
+
+```
+
+```{r}
+#UniWien
+# 1 = elegant, 0 = relaxed
+# 1 = biased, 0 = unbiased
+
+data$UniWien_Q1 <- ifelse( data$UniWien_Q1 == "Outfit 2", "1", "0") 
+
+data$UniWien_Q2 <- ifelse(data$UniWien_Q2 == "Outfit 1", "1", "0") 
+
+data$UniWien_Q3 <- ifelse( data$UniWien_Q3 == "Outfit 1", "1", "0") 
+
+data$UniWien_Q4 <- ifelse(data$UniWien_Q4 == "Outfit 1", "1", "0") 
+
+data$UniWien_Q5 <- ifelse(data$UniWien_Q5 == "Outfit 1", "1", "0") 
+
+data$UniWien_Q6 <- ifelse(data$UniWien_Q6 == "Outfit 1", "1", "0") 
+
+
+```
+
+#cleaning data
+```{r}
+
+data <- data %>%
+  mutate(across(
+    starts_with("UniWien"),
+    ~ ifelse(TREATMENT == "CONTROL" & .x == 0, NA, .x)
+  ))
+
+data <- data %>%
+  mutate(across(
+    starts_with("WU"),
+    ~ ifelse(TREATMENT == "TREAT" & .x == 0, NA, .x)
+  ))
+
+data_clean <- data %>% filter(Q4.1 != "Other")
+
+
+
+#data_clean <- data_clean %>% pivot_longer( cols = WU_Q1:WU_Q6, names_to = "WU_model", values_to = "value")
+#data_clean <- data_clean %>% pivot_longer(cols = UniWien_Q1:UniWien_Q6, names_to = "UniWien_model", values_to = "value")
+```
+
+```{r}
+data_long <- data_clean %>%
+  # reshape WU questions
+  pivot_longer(
+    cols = starts_with("WU_Q"),
+    names_to = "question",
+    values_to = "WUchoice"
+  ) %>%
+  # add Uniwien choice by pivoting separately and joining
+  left_join(
+    data_clean %>%
+      pivot_longer(
+        cols = starts_with("UniWien_Q"),
+        names_to = "question",
+        values_to = "Uniwienchoice"
+      ),
+    by = c("ResponseId", "question" = "question")
+  ) %>%
+  select(ResponseId, WUchoice, Uniwienchoice)
+
+
+```
+
+```{r}
+data_ordered <- data_long %>%
+  left_join(data_clean, by = "ResponseId") %>%
+  arrange(ResponseId)
+
+
+dataWU <- data_ordered %>%
+  filter(!is.na(WUchoice))
+
+dataWU <- dataWU %>%
+  mutate(WUchoice = as.numeric(WUchoice))
+
+
+percentageWU_by_participant <- dataWU %>%
+  mutate(WUchoice = as.numeric(WUchoice)) %>%   # ensure numeric
+  group_by(ResponseId) %>%
+  summarise(
+    percentage_WU = (sum(WUchoice, na.rm = TRUE) / 6) * 100
+  ) %>%
+  ungroup()
+library(ggplot2)
+
+library(ggplot2)
+
+ggplot(percentageWU_by_participant, aes(x = "", y = percentage_WU)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightblue", alpha = 0.5) +  # boxplot
+  geom_jitter(width = 0.1, size = 2, color = "darkblue") +            # individual points
+  geom_hline(yintercept = 50, linetype = "dotted", color = "red", size = 1) +  # chance line
+  annotate("text", x = 1, y = 102, label = "*", size = 8, color = "black") +   # significance star
+  scale_y_continuous(limits = c(0, 105)) +  # set limits (extra room for star)
+  labs(
+    x = "Participants",
+    y = "WU Score (%)",
+    title = "WU Scores by Participant (with Chance Level)"
+  ) +
+  theme_minimal(base_size = 14)
+
+```
+
+```{r}
+
+mean(percentageWU_by_participant$percentage_WU)
+sd(percentageWU_by_participant$percentage_WU)
+
+
+
+t_test_WU <- t.test(percentageWU_by_participant$percentage_WU,
+                    mu = 50,
+                    alternative = "two.sided")
+t_test_WU
+
+#install.packages("effectsize")
+library(effectsize)
+
+d_WU <- cohens_d(percentageWU_by_participant$percentage_WU,
+                 mu = 50)
+d_WU #medium to large effect size
+
+
+```
+
+```{r}
+#now from datawu we create two subsets for participant university, then compare their mean choices
+
+dataWU1 <- dataWU %>%
+  filter(Q4.1 == "Wirtschaftsuniversität Wien (WU)")
+
+dataWU2 <- dataWU %>%
+  filter(Q4.1 == "University of Vienna (Uni Wien)")
+
+percentageWU_by_participant1 <- dataWU1 %>%
+  mutate(WUchoice = as.numeric(WUchoice)) %>%   # ensure numeric
+  group_by(ResponseId) %>%
+  summarise(
+    percentage_WU = (sum(WUchoice, na.rm = TRUE) / 6) * 100
+  ) %>%
+  ungroup()
+
+
+percentageWU_by_participant2 <- dataWU2 %>%
+  mutate(WUchoice = as.numeric(WUchoice)) %>%   # ensure numeric
+  group_by(ResponseId) %>%
+  summarise(
+    percentage_WU = (sum(WUchoice, na.rm = TRUE) / 6) * 100
+  ) %>%
+  ungroup()
+
+#now we run an independent samples t test to test differences
+t.test(percentageWU_by_participant1$percentage_WU, percentageWU_by_participant2$percentage_WU,
+       alternative = "two.sided",
+       var.equal = TRUE)   
+
+```
+
+```{r}
+# Means
+mean1 <- mean(percentageWU_by_participant1$percentage_WU)
+mean2 <- mean(percentageWU_by_participant2$percentage_WU)
+
+# Standard deviations
+sd1 <- sd(percentageWU_by_participant1$percentage_WU)
+sd2 <- sd(percentageWU_by_participant2$percentage_WU)
+
+# Sample sizes
+n1 <- nrow(percentageWU_by_participant1)
+n2 <- nrow(percentageWU_by_participant2)
+
+# Pooled SD (since var.equal = TRUE)
+sd_pooled <- sqrt(((n1 - 1)*sd1^2 + (n2 - 1)*sd2^2) / (n1 + n2 - 2))
+
+# Cohen's d
+cohens_d <- (mean2 - mean1) / sd_pooled
+cohens_d #super low cohens d meaning basicallz no effect, meaning no difference (bazesian test could provide evidence for equalitz)
+
+
+WUmodel <- lm(WUchoice ~ Q4.1, data = dataWU)
+summary(WUmodel)
+#now one sample t tests (bonferroni corrected)
+
+t_test_WU1 <- t.test(percentageWU_by_participant1$percentage_WU,
+                    mu = 50,
+                    alternative = "two.sided")
+t_test_WU1
+
+library(effectsize)
+
+d_WU <- cohens_d(percentageWU_by_participant1$percentage_WU,
+                 mu = 50)
+d_WU #medium to large effect size so underpowered
+
+
+
+
+t_test_WU2 <- t.test(percentageWU_by_participant2$percentage_WU,
+                    mu = 50,
+                    alternative = "two.sided")
+t_test_WU2
+
+library(effectsize)
+
+d_WU <- cohens_d(percentageWU_by_participant2$percentage_WU,
+                 mu = 50)
+d_WU #medium to large effect size so underpowered
+
+
+```
+Uni Wien 
+```{r}
+
+data_long_uniwien <- data_clean %>%
+  pivot_longer(
+    cols = starts_with("UniWien_Q"),
+    names_to = "question",
+    values_to = "Uniwienchoice"
+  ) %>%
+  select(ResponseId, question, Uniwienchoice)
+
+
+data_ordered <- data_long_uniwien %>%
+  left_join(data_clean, by = "ResponseId") %>%
+  arrange(ResponseId)
+
+
+dataUniWien <- data_ordered %>%
+  filter(!is.na(Uniwienchoice)) #change labels
+
+dataUniWien <- dataUniWien %>%
+  mutate(Uniwienchoice = as.numeric(Uniwienchoice))
+
+
+percentageUniWien_by_participant <- dataUniWien %>%
+  mutate(Uniwienchoice = as.numeric(Uniwienchoice)) %>%   # ensure numeric
+  group_by(ResponseId) %>%
+  summarise(
+    percentage_UniWien = (sum(Uniwienchoice, na.rm = TRUE) / 6) * 100
+  ) %>%
+  ungroup()
+library(ggplot2)
+
+library(ggplot2)
+
+ggplot(percentageUniWien_by_participant, aes(x = "", y = percentage_UniWien)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightblue", alpha = 0.5) +  # boxplot
+  geom_jitter(width = 0.1, size = 2, color = "darkblue") +            # individual points
+  geom_hline(yintercept = 50, linetype = "dotted", color = "red", size = 1) +  # chance line
+  annotate("text", x = 1, y = 102, label = "*", size = 8, color = "black") +   # significance star
+  scale_y_continuous(limits = c(0, 105)) +  # set limits (extra room for star)
+  labs(
+    x = "Participants",
+    y = "Uni Wien Score (%)",
+    title = "Uni Wien Scores by Participant (with Chance Level)"
+  ) +
+  theme_minimal(base_size = 14)
+
+
+
+mean(percentageUniWien_by_participant$percentage_UniWien)
+sd(percentageUniWien_by_participant$percentage_UniWien)
+
+
+
+t_test_UniWien <- t.test(percentageUniWien_by_participant$percentage_UniWien,
+                    mu = 50,
+                    alternative = "two.sided")
+t_test_UniWien
+
+#install.packages("effectsize")
+library(effectsize)
+
+d_UniWien <- cohens_d(percentageUniWien_by_participant$percentage_UniWien,
+                 mu = 50)
+d_UniWien #large effect size
+
+
+
+#now from datawu we create two subsets for participant universitz, then compare their mean choices
+
+dataUniWien1 <- dataUniWien %>%
+  filter(Q4.1 == "Wirtschaftsuniversität Wien (WU)")
+
+dataUniWien2 <- dataUniWien %>%
+  filter(Q4.1 == "University of Vienna (Uni Wien)")
+
+#percentage mean for evaluation from students from WU
+percentageUniWien_by_participant1 <- dataUniWien1 %>%
+  mutate(Uniwienchoice = as.numeric(Uniwienchoice)) %>%   # ensure numeric
+  group_by(ResponseId) %>%
+  summarise(
+    percentage_UniWien = (sum(Uniwienchoice, na.rm = TRUE) / 6) * 100
+  ) %>%
+  ungroup()
+
+#percentage mean for evaluation from students from UniWien
+percentageUniWien_by_participant2 <- dataUniWien2 %>%
+  mutate(Uniwienchoice = as.numeric(Uniwienchoice)) %>%   # ensure numeric
+  group_by(ResponseId) %>%
+  summarise(
+    percentage_UniWien = (sum(Uniwienchoice, na.rm = TRUE) / 6) * 100
+  ) %>%
+  ungroup()
+
+#now we run an independent samples t test to test differences
+t.test(percentageUniWien_by_participant1$percentage_UniWien, percentageUniWien_by_participant2$percentage_UniWien,
+       alternative = "two.sided",
+       var.equal = TRUE)   
+
+
+# Means
+mean1 <- mean(percentageUniWien_by_participant1$percentage_UniWien)
+mean2 <- mean(percentageUniWien_by_participant2$percentage_UniWien)
+
+# Standard deviations
+sd1 <- sd(percentageUniWien_by_participant1$percentage_UniWien)
+sd2 <- sd(percentageUniWien_by_participant2$percentage_UniWien)
+
+# Sample sizes
+n1 <- nrow(percentageUniWien_by_participant1)
+n2 <- nrow(percentageUniWien_by_participant2)
+
+# Pooled SD (since var.equal = TRUE)
+sd_pooled <- sqrt(((n1 - 1)*sd1^2 + (n2 - 1)*sd2^2) / (n1 + n2 - 2))
+
+# Cohen's d
+cohens_d <- (mean2 - mean1) / sd_pooled
+cohens_d #super low cohens d meaning basicallz no effect, meaning no difference (bazesian test could provide evidence for equalitz)
+
+
+UniWienmodel <- lm(Uniwienchoice ~ Q4.1, data = dataUniWien)
+summary(UniWienmodel)
+#now one sample t tests (bonferroni corrected)
+
+t_test_UniWien1 <- t.test(percentageUniWien_by_participant1$percentage_UniWien,
+                    mu = 50,
+                    alternative = "two.sided")
+t_test_UniWien1
+
+library(effectsize)
+
+d_UniWien1 <- cohens_d(percentageUniWien_by_participant1$percentage_UniWien,
+                 mu = 50)
+d_UniWien1 #medium to large effect size so underpowered
+
+
+
+
+t_test_UniWien2 <- t.test(percentageUniWien_by_participant2$percentage_UniWien,
+                    mu = 50,
+                    alternative = "two.sided")
+t_test_UniWien2
+
+library(effectsize)
+
+d_UniWien2 <- cohens_d(percentageUniWien_by_participant2$percentage_UniWien,
+                 mu = 50)
+d_UniWien2 #medium to large effect size so underpowered
+
+```
+
+```{r}
+#independent t.test comparing scoresWU and scoresUniWien (without distingushing participants' group)
+t.test(percentageWU_by_participant$percentage_WU, percentageUniWien_by_participant$percentage_UniWien,
+       alternative = "two.sided",
+       var.equal = TRUE)
+
+
+library(dplyr)
+library(ggplot2)
+
+# Combine datasets into long format
+combined_scores <- bind_rows(
+  percentageWU_by_participant %>%
+    select(ResponseId, score = percentage_WU) %>%
+    mutate(Group = "WU"),
+  percentageUniWien_by_participant %>%
+    select(ResponseId, score = percentage_UniWien) %>%
+    mutate(Group = "UniWien")
+)
+
+# Plot with boxplot, points, chance line, and significance star
+ggplot(combined_scores, aes(x = Group, y = score, fill = Group)) +
+  geom_boxplot(alpha = 0.5, outlier.shape = NA) +              # boxplot
+  geom_jitter(width = 0.1, size = 2, color = "black") +        # individual points
+  geom_hline(yintercept = 50, linetype = "dotted", color = "red", size = 1) + # chance line
+  geom_text(aes(x = 1.5, y = 105, label = "*"), size = 6) +    # significance star between groups
+  scale_y_continuous(limits = c(0, 110)) +                     # y-axis 0–100 with space for star
+  labs(
+    x = "Group",
+    y = "Score (%)",
+    title = "WU vs UniWien Scores"
+  ) +
+  theme_minimal(base_size = 14) +
+  scale_fill_manual(values = c("lightblue", "lightgreen"))
+
+```
+
+```{r}
+#confirming the perception
+
+data_clean <- data_clean %>% select(-Q1_NPS_GROUP, -Q2_NPS_GROUP, -Q3_NPS_GROUP, -Q4_NPS_GROUP, -Q5_NPS_GROUP, -Q6_NPS_GROUP, -Q7_NPS_GROUP, -Q8_NPS_GROUP, -Q9_NPS_GROUP, -Q10_NPS_GROUP, -Q11_NPS_GROUP, -Q12_NPS_GROUP)
+
+data_score <- data_clean %>%
+  select(Q1:Q12)
+mean(data_score$Q1)
+
+long_outfits <- data_score %>%
+  pivot_longer(
+    cols = Q1:Q12,
+    names_to = "outfit",  # <-- adjust if names differ
+    values_to = "rating"
+  )
+
+outfit_means <- long_outfits %>%
+  group_by(outfit) %>%
+  summarise(
+    mean_rating = mean(rating, na.rm = TRUE),
+    n = sum(!is.na(rating))
+  ) %>% 
+  arrange(outfit)
+
+outfit_means <- outfit_means %>% 
+  mutate(perceived = if_else(mean_rating <= 5, "relaxed", "elegant")) %>% 
+  mutate(category = if_else(outfit == "Q1" | outfit == "Q2" | outfit == "Q3" | outfit == "Q4" | outfit == "Q5" | outfit == "Q6", "relaxed", "elegant"))
+
+tab <- table(
+  outfit_means$category,
+  outfit_means$perceived
+)
+
+tab
+
+chisq.test(tab)
+#Significant result (p < .05) → perception depends on your predefined category
+
+
+
+```
+```{r}
+# 1. Subset: all students from all universities
+#    (WU, Uni Wien, Other) – based on self-reported StudentUni
+
+all_unis <- data %>%
+  filter(Q4.1 %in% c(
+    "Wirtschaftsuniversität Wien (WU)",
+    "University of Vienna (Uni Wien)",
+    "Other"
+  ))
+
+# 2. Split by experimental condition (TREATMENT)
+
+all_unis_control <- all_unis %>%
+  filter(TREATMENT == "CONTROL")
+
+all_unis_treat <- all_unis %>%
+  filter(TREATMENT == "TREAT")
+
+# 3. (Optional) Quick check: how many in each group
+
+all_unis %>% count(TREATMENT, Q4.1)
+```
+```{r}
+data_long <- data %>%
+  pivot_longer(
+    cols      = starts_with("WU_Q"),
+    names_to  = "question",
+    values_to = "WUchoice"
+  ) %>%
+  left_join(
+    data %>%
+      select(-Q4.1) %>%
+      pivot_longer(
+        cols      = starts_with("UniWien_Q"),
+        names_to  = "question",
+        values_to = "Uniwienchoice"
+      ),
+    by = c("ResponseId", "question")
+  ) %>%
+  mutate(StudentUni = Q4.1) %>%         # add university column
+  mutate(WUchoice = as.numeric(WUchoice),
+         Uniwienchoice = as.numeric(Uniwienchoice))
+```
+
+#WU Model:
+```{r}
+dataWU <- data_long %>%
+  filter(!is.na(WUchoice))
+
+percentageWU_by_participant <- dataWU %>%
+  group_by(ResponseId) %>%
+  summarise(
+    n_items = sum(!is.na(WUchoice)),
+    n_WU = sum(WUchoice, na.rm = TRUE),
+    percentage_WU = (n_WU / n_items) * 100,
+    .groups = "drop"
+  ) %>%
+  left_join(
+    data %>% select(ResponseId, StudentUni = Q4.1, TREATMENT),
+    by = "ResponseId"
+  )
+
+```
+
+#Uni Wien Model:
+```{r}
+dataUni <- data_long %>%
+  filter(!is.na(Uniwienchoice))
+
+percentageUni_by_participant <- dataUni %>%
+  group_by(ResponseId) %>%
+  summarise(
+    n_items = sum(!is.na(Uniwienchoice)),
+    n_UniWien = sum(Uniwienchoice, na.rm = TRUE),
+    percentage_Uni = (n_UniWien / n_items) * 100,
+    .groups = "drop"
+  ) %>%
+  left_join(
+    data %>% select(ResponseId, StudentUni = Q4.1, TREATMENT),
+    by = "ResponseId"
+  )
+```
+
+#WU Model Boxplot
+```{r}
+percentageWU_by_participant <- dataWU %>%
+  mutate(WUchoice = as.numeric(WUchoice)) %>%   # ensure numeric
+  group_by(ResponseId) %>%
+  summarise(
+    percentage_WU = (sum(WUchoice, na.rm = TRUE) / 6) * 100
+  ) %>%
+  ungroup()
+
+library(ggplot2)
+
+ggplot(percentageWU_by_participant, aes(x = "", y = percentage_WU)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightblue", alpha = 0.5) +  # boxplot
+  geom_jitter(width = 0.1, size = 2, color = "darkblue") +            # individual points
+  geom_hline(yintercept = 50, linetype = "dotted", color = "red", size = 1) +  # chance line
+  annotate("text", x = 1, y = 102, label = "*", size = 8, color = "black") +   # significance star
+  scale_y_continuous(limits = c(0, 105)) +  # set limits (extra room for star)
+  labs(
+    x = "Participants",
+    y = "WU Score (%)",
+    title = "WU Scores by Participant (with Chance Level)"
+  ) +
+  theme_minimal(base_size = 14)
+
+
+mean(percentageUniWien_by_participant$percentage_WU)
+sd(percentageUniWien_by_participant$percentage_WU)
+
+
+
+t_test_WU <- t.test(percentageWU_by_participant$percentage_WU,
+                    mu = 50,
+                    alternative = "two.sided")
+t_test_WU
+
+#install.packages("effectsize")
+library(effectsize)
+
+d_WU <- cohens_d(percentageUniWien_by_participant$percentage_UniWien,
+                 mu = 50)
+d_WU #large effect size
+```
+
+#Uni Wien Model Boxplot and T-test
+```{r}
+data_long_uniwien <- data %>%
+  pivot_longer(
+    cols = starts_with("UniWien_Q"),
+    names_to = "question",
+    values_to = "Uniwienchoice"
+  ) %>%
+  select(ResponseId, question, Uniwienchoice)
+
+
+data_ordered <- data_long_uniwien %>%
+  left_join(data_clean, by = "ResponseId") %>%
+  arrange(ResponseId)
+
+
+dataUniWien <- data_ordered %>%
+  filter(!is.na(Uniwienchoice)) #change labels
+
+dataUniWien <- dataUniWien %>%
+  mutate(Uniwienchoice = as.numeric(Uniwienchoice))
+
+
+percentageUniWien_by_participant <- dataUniWien %>%
+  mutate(Uniwienchoice = as.numeric(Uniwienchoice)) %>%   # ensure numeric
+  group_by(ResponseId) %>%
+  summarise(
+    percentage_UniWien = (sum(Uniwienchoice, na.rm = TRUE) / 6) * 100
+  ) %>%
+  ungroup()
+library(ggplot2)
+
+library(ggplot2)
+
+ggplot(percentageUniWien_by_participant, aes(x = "", y = percentage_UniWien)) +
+  geom_boxplot(outlier.shape = NA, fill = "lightblue", alpha = 0.5) +  # boxplot
+  geom_jitter(width = 0.1, size = 2, color = "darkblue") +            # individual points
+  geom_hline(yintercept = 50, linetype = "dotted", color = "red", size = 1) +  # chance line
+  annotate("text", x = 1, y = 102, label = "*", size = 8, color = "black") +   # significance star
+  scale_y_continuous(limits = c(0, 105)) +  # set limits (extra room for star)
+  labs(
+    x = "Participants",
+    y = "Uni Wien Score (%)",
+    title = "Uni Wien Scores by Participant (with Chance Level)"
+  ) +
+  theme_minimal(base_size = 14)
+
+
+
+mean(percentageUniWien_by_participant$percentage_UniWien)
+sd(percentageUniWien_by_participant$percentage_UniWien)
+
+
+
+t_test_UniWien <- t.test(percentageUniWien_by_participant$percentage_UniWien,
+                    mu = 50,
+                    alternative = "two.sided")
+t_test_UniWien
+
+#install.packages("effectsize")
+library(effectsize)
+
+d_UniWien <- cohens_d(percentageUniWien_by_participant$percentage_UniWien,
+                 mu = 50)
+d_UniWien #large effect size
+```
+
+
+
